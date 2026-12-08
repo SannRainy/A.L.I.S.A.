@@ -8,6 +8,7 @@
     import { user } from "../stores/auth_store";
     import { sfx } from "../lib/sfx_manager";
     import { applyFurigana } from "../lib/furigana";
+    import { getApiBaseUrl } from "../lib/api_config";
 
 
     export let batchId = "exam_1";
@@ -139,7 +140,7 @@
         // Submit skor ke backend (fire-and-forget)
         if ($user) {
             try {
-                await fetch("http://localhost:8000/api/v1/quest/submit", {
+                await fetch(`${getApiBaseUrl()}/api/v1/quest/submit`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({

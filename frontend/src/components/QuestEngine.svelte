@@ -4,6 +4,7 @@
     import { user } from "../stores/auth_store";
     import { sfx } from "../lib/sfx_manager";
     import { applyFurigana } from "../lib/furigana";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let levelData;
     export let onFinish = () => {};
@@ -181,7 +182,7 @@
             if ($user && currentQuestion.node_id) {
                 const masteryStatus =
                     attempts === 0 && !wasHinted ? "MASTERED" : "LEARNED";
-                fetch("http://localhost:8000/api/v1/log-mastery", {
+                fetch(`${getApiBaseUrl()}/api/v1/log-mastery`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
@@ -307,7 +308,7 @@
 
         try {
             const res = await fetch(
-                "http://localhost:8000/api/v1/quest/ai-correction",
+                `${getApiBaseUrl()}/api/v1/quest/ai-correction`,
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
@@ -353,7 +354,7 @@
             // Audio TTS jika tersedia
             if (data.audio_url) {
                 if (vrmController) vrmController.setSpeaking(true);
-                audioPlayer.src = `http://localhost:8000/api/v1/get-audio/${data.audio_url}`;
+                audioPlayer.src = `${getApiBaseUrl()}/api/v1/get-audio/${data.audio_url}`;
                 audioPlayer.play().catch(() => {
                     if (vrmController) vrmController.setSpeaking(false);
                 });
@@ -387,7 +388,7 @@
     async function submitSessionStats() {
         if (!$user) return;
         try {
-            await fetch("http://localhost:8000/api/v1/quest/session-stats", {
+            await fetch(`${getApiBaseUrl()}/api/v1/quest/session-stats`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

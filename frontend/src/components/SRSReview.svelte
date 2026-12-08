@@ -3,6 +3,7 @@
     import { fade, fly, scale } from "svelte/transition";
     import { backOut } from "svelte/easing";
     import { user } from "../stores/auth_store";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let onFinish; // Callback ketika ulasan selesai
     export let onQuit; // Callback keluar ke peta quest
@@ -28,7 +29,7 @@
         loading = true;
         try {
             const res = await fetch(
-                `http://localhost:8000/api/v1/srs/due/${$user.id}`,
+                `${getApiBaseUrl()}/api/v1/srs/due/${$user.id}`,
             );
             const data = await res.json();
             if (data.status === "success" && data.items) {
@@ -58,7 +59,7 @@
 
         try {
             const res = await fetch(
-                `http://localhost:8000/api/v1/kg/node/${encodeURIComponent(item.node_id)}`,
+                `${getApiBaseUrl()}/api/v1/kg/node/${encodeURIComponent(item.node_id)}`,
             );
             const data = await res.json();
             if (data.status === "success" && data.node) {
@@ -82,7 +83,7 @@
         reviewsCompleted++;
 
         try {
-            await fetch("http://localhost:8000/api/v1/srs/review", {
+            await fetch(`${getApiBaseUrl()}/api/v1/srs/review`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

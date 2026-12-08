@@ -4,6 +4,7 @@
     import { spring } from "svelte/motion";
     import { user } from "../stores/auth_store";
     import { backOut } from "svelte/easing";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let nodes = []; // default nodes: [{ id, label, type, status, last_reviewed }]
     export let isMini = false; // Mode minimap untuk tab Study
@@ -45,7 +46,7 @@
         if (!$user) return;
         loadingRecommendation = true;
         try {
-            const res = await fetch(`http://localhost:8000/api/v1/learning-path/${$user.id}`);
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/learning-path/${$user.id}`);
             const data = await res.json();
             if (data.status === "success" && data.path) {
                 recommendedNodes = data.path;
@@ -73,7 +74,7 @@
         shortestPathIds = [];
 
         try {
-            const res = await fetch(`http://localhost:8000/api/v1/kg/node/${encodeURIComponent(node.id)}`);
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/kg/node/${encodeURIComponent(node.id)}`);
             const data = await res.json();
             if (data.status === "success" && data.node) {
                 nodeDetails = data.node;
@@ -92,7 +93,7 @@
         shortestPathIds = [];
 
         try {
-            const res = await fetch(`http://localhost:8000/api/v1/kg/shortest-path/${$user.id}/${encodeURIComponent(selectedNode.id)}`);
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/kg/shortest-path/${$user.id}/${encodeURIComponent(selectedNode.id)}`);
             const data = await res.json();
             if (data.status === "success" && data.path) {
                 // Simpan id node yang harus dipelajari

@@ -10,6 +10,7 @@
     import { user } from "../stores/auth_store";
     import { profile, fetchFullProfile } from "../stores/profile_store";
     import { onMount } from "svelte";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let vrmController = null;
 
@@ -53,7 +54,7 @@
     async function getMasteredNodes(userId) {
         // Coba ambil dari backend KG
         try {
-            const res = await fetch(`http://localhost:8000/api/v1/mastery/${userId}`, {
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/mastery/${userId}`, {
                 signal: AbortSignal.timeout(3000) // timeout 3 detik
             });
             if (res.ok) {
@@ -136,7 +137,7 @@
         // Submit score ke backend
         if ($user && activeLevelData) {
             try {
-                await fetch("http://localhost:8000/api/v1/quest/submit", {
+                await fetch(`${getApiBaseUrl()}/api/v1/quest/submit`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({

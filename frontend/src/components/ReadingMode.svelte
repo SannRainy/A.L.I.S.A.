@@ -4,6 +4,7 @@
     import { user } from "../stores/auth_store";
     import { applyFurigana } from "../lib/furigana";
     import { themeStore } from "../stores/theme_store";
+    import { getApiBaseUrl } from "../lib/api_config";
 
 
     let passages = [];
@@ -68,8 +69,8 @@
     async function loadPassages(level = null) {
         try {
             const url = level
-                ? `http://localhost:8000/api/v1/reading/passages?level=${level}`
-                : "http://localhost:8000/api/v1/reading/passages";
+                ? `${getApiBaseUrl()}/api/v1/reading/passages?level=${level}`
+                : `${getApiBaseUrl()}/api/v1/reading/passages`;
             const res = await fetch(url);
             const data = await res.json();
             if (data.status === "success") {
@@ -83,7 +84,7 @@
     async function selectPassage(passageId) {
         stopAudio();
         try {
-            const res = await fetch(`http://localhost:8000/api/v1/reading/passage/${passageId}`);
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/reading/passage/${passageId}`);
             const data = await res.json();
             if (data.status === "success") {
                 selectedPassage = data.passage;
@@ -128,7 +129,7 @@
         submitting = true;
 
         try {
-            const res = await fetch("http://localhost:8000/api/v1/reading/submit", {
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/reading/submit`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

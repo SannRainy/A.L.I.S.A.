@@ -6,6 +6,7 @@
     import { kanjiSets, totalKanjiCount } from "../lib/data/kanji_n5_dataset.js";
     import { themeStore } from "../stores/theme_store.js";
     import KanjiFlashcard from "./KanjiFlashcard.svelte";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let vrmController = null;
     export let onBack; // callback kembali ke QuestMap
@@ -212,7 +213,7 @@
 
             // Kirim ke backend dan refresh profile setelah sukses
             if ($user) {
-                fetch("http://localhost:8000/api/v1/kanji/mastery", {
+                fetch(`${getApiBaseUrl()}/api/v1/kanji/mastery`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({

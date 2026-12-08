@@ -19,6 +19,12 @@
     import { marked } from "marked";
     import DOMPurify from "dompurify";
     import { sfx } from "../lib/sfx_manager";
+    import {
+        getApiBaseUrl,
+        getWsUrl,
+        isPreviewMode,
+        speakJapaneseBrowser,
+    } from "../lib/api_config";
 
     // Components
     import Profile from "../components/Profile.svelte";
@@ -211,6 +217,12 @@
                 playNextAudio();
             };
         } else {
+            if (isPreviewMode()) {
+                speakJapaneseBrowser(textToType, {
+                    onStart: () => vrmController?.setSpeaking(true),
+                    onEnd: () => vrmController?.setSpeaking(false),
+                });
+            }
             setTimeout(playNextAudio, defaultSpeed * textToType.length + 500);
         }
     }
@@ -270,7 +282,21 @@
         if (vrmController) vrmController.updateMouse(mouse.x, mouse.y);
     };
 
+    let previewModeActive = false;
+
+    async function enterPortfolioPreview() {
+        isDemoMode = true;
+        user.set({
+            id: "demo-preview-user",
+            email: "krisna.demo@alisa-tutor.jp",
+            user_metadata: { full_name: "Krisna (Portfolio Preview)" },
+        });
+        await fetchFullProfile("demo-preview-user");
+        showToast("Mode Preview Portofolio aktif — semua fitur terbuka!", "success");
+    }
+
     onMount(async () => {
+        previewModeActive = isPreviewMode();
         if (browser && typeof document !== "undefined") {
             document.body.style.overflow = "hidden";
             document.body.style.height = "100vh";
@@ -472,7 +498,7 @@
             if (loggedInUser) {
                 // Fetch profile to verify role immediately
                 const res = await fetch(
-                    `http://localhost:8000/api/v1/user/profile/${loggedInUser.id}`,
+                    `${getApiBaseUrl()}/api/v1/user/profile/${loggedInUser.id}`,
                 );
                 if (res.ok) {
                     const profileData = await res.json();
@@ -775,7 +801,7 @@
     }
 
     function handleModeClick(k) {
-        if (k === "quest" && isDemoMode) {
+        if (k === "quest" && isDemoMode && !previewModeActive) {
             showLoginModal = true;
             return;
         }
@@ -788,10 +814,9 @@
     // ── WebSocket state ─────────────────────────────────────────────────────────
     let _ws = null;
     let _currentWsHandler = null; // Track active handler to prevent listener leaks
-    const WS_URL = "ws://localhost:8000/api/v1/ws/chat";
-
-    /** Lazily open (or reuse) a persistent WebSocket connection. */
     function getWS() {
+        const wsUrl = getWsUrl();
+        if (!wsUrl) return null;
         if (
             _ws &&
             (_ws.readyState === WebSocket.OPEN ||
@@ -799,7 +824,7 @@
         ) {
             return _ws;
         }
-        _ws = new WebSocket(WS_URL);
+        _ws = new WebSocket(wsUrl);
         _ws.onclose = () => {
             _ws = null;
         };
@@ -952,6 +977,11 @@
         unsub();
 
         const ws = getWS();
+        if (!ws) {
+            clearThinkingTimers();
+            await sendChatSSE(userText);
+            return;
+        }
 
         /** Handler scoped to this conversation turn. */
         function handleMessage(evt) {
@@ -1108,7 +1138,7 @@
         });
         unsub();
         try {
-            const res = await fetch("http://localhost:8000/api/v1/chat", {
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/chat`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
@@ -1147,7 +1177,7 @@
                                 if (cleanContent) {
                                     finalRawText += cleanContent;
                                     const audioUrl = ev.audio
-                                        ? `http://localhost:8000/api/v1/get-audio/${ev.audio}`
+                                        ? `${getApiBaseUrl()}/api/v1/get-audio/${ev.audio}`
                                         : null;
                                     sentencePlaybackQueue.push({
                                         text: cleanContent,
@@ -1311,7 +1341,7 @@
         fd.append("audio", blob, "input.webm");
         fd.append("mode", mode);
         try {
-            const res = await fetch("http://localhost:8000/api/v1/transcribe", {
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/transcribe`, {
                 method: "POST",
                 body: fd,
             });
@@ -1701,8 +1731,16 @@
 
                 <div class="login-divider"><span>atau</span></div>
 
-                <button on:click={() => (isDemoMode = true)} class="btn-demo">
-                    Coba Tanpa Akun (Demo)
+                <button
+                    on:click={() =>
+                        previewModeActive
+                            ? enterPortfolioPreview()
+                            : (isDemoMode = true)}
+                    class="btn-demo"
+                >
+                    {previewModeActive
+                        ? "✨ Masuk Preview Portofolio (Full Akses)"
+                        : "Coba Tanpa Akun (Demo)"}
                 </button>
             </div>
 
@@ -1878,7 +1916,14 @@
                         >👤</button
                     >
 
-                    {#if isDemoMode}
+                    {#if previewModeActive}
+                        <span
+                            class="ml-2 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-500/15 text-indigo-300 border border-indigo-400/30"
+                            title="Berjalan di Vercel Serverless Preview (AI & KG Simulasi)"
+                            >✨ Portfolio Preview</span
+                        >
+                    {/if}
+                    {#if isDemoMode && !previewModeActive}
                         <button
                             on:click={() => (isDemoMode = false)}
                             class="ml-2 px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500 hover:text-white transition"

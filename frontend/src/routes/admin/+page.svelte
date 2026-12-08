@@ -15,7 +15,8 @@
     // Tab state
     let activeTab = "analytics";
 
-    const API = "http://localhost:8000/api/v1/admin";
+    import { getApiBaseUrl } from "$lib/api_config";
+    const API = `${getApiBaseUrl()}/api/v1/admin`;
 
     onMount(async () => {
         if (typeof document !== "undefined") {
@@ -30,7 +31,7 @@
 
         try {
             const res = await fetch(
-                `http://localhost:8000/api/v1/user/profile/${$user.id}`,
+                `${getApiBaseUrl()}/api/v1/user/profile/${$user.id}`,
             );
             const profile = await res.json();
             if (profile.role !== "admin") {

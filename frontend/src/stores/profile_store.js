@@ -1,5 +1,6 @@
 import { writable } from 'svelte/store';
 import { kanjiSets } from '../lib/data/kanji_n5_dataset.js';
+import { getApiBaseUrl } from '../lib/api_config';
 
 export const profile = writable({
     xp: 0,
@@ -33,7 +34,7 @@ async function syncKanjiMasteryToNeo4j(userId) {
 
         if (kanjiIds.length === 0) return;
 
-        const res = await fetch('http://localhost:8000/api/v1/kanji/mastery/bulk-sync', {
+        const res = await fetch(`${getApiBaseUrl()}/api/v1/kanji/mastery/bulk-sync`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ student_id: userId, kanji_ids: kanjiIds })
@@ -59,12 +60,12 @@ export const fetchFullProfile = async (userId) => {
 
     try {
         // Fetch base profile
-        const profRes = await fetch(`http://localhost:8000/api/v1/user/profile/${userId}`);
+        const profRes = await fetch(`${getApiBaseUrl()}/api/v1/user/profile/${userId}`);
         if (!profRes.ok) throw new Error(`Profile fetch failed: ${profRes.status}`);
         const profData = await profRes.json();
 
         // Fetch achievements (completed quests, badges, dll)
-        const achRes = await fetch(`http://localhost:8000/api/v1/user/achievements/${userId}`);
+        const achRes = await fetch(`${getApiBaseUrl()}/api/v1/user/achievements/${userId}`);
         if (!achRes.ok) throw new Error(`Achievements fetch failed: ${achRes.status}`);
         const achData = await achRes.json();
 
@@ -88,7 +89,7 @@ export const fetchFullProfile = async (userId) => {
 
 export const updateProfile = async (userId, payload) => {
     if (!userId || userId === 'default') return;
-    const res = await fetch(`http://localhost:8000/api/v1/user/profile/${userId}`, {
+    const res = await fetch(`${getApiBaseUrl()}/api/v1/user/profile/${userId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)

@@ -6,6 +6,7 @@
     import RadarChart from "./RadarChart.svelte";
     import EquippedEmblems from "./EquippedEmblems.svelte";
     import { themeStore } from "../stores/theme_store";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let user;
     import { onMount } from "svelte";
@@ -61,7 +62,7 @@
         try {
             // Load Today's Progress
             const progRes = await fetch(
-                `http://localhost:8000/api/v1/daily-goals/progress/${user.id}`,
+                `${getApiBaseUrl()}/api/v1/daily-goals/progress/${user.id}`,
             );
             if (progRes.ok) {
                 const data = await progRes.json();
@@ -81,7 +82,7 @@
         try {
             // Load Streak Calendar (90 days heatmap)
             const calRes = await fetch(
-                `http://localhost:8000/api/v1/streak/calendar/${user.id}?days=90`,
+                `${getApiBaseUrl()}/api/v1/streak/calendar/${user.id}?days=90`,
             );
             if (calRes.ok) {
                 const data = await calRes.json();
@@ -176,7 +177,7 @@
         goalsError = "";
         try {
             const res = await fetch(
-                `http://localhost:8000/api/v1/daily-goals/${user.id}`,
+                `${getApiBaseUrl()}/api/v1/daily-goals/${user.id}`,
                 {
                     method: "PUT",
                     headers: { "Content-Type": "application/json" },

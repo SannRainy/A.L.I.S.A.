@@ -1,6 +1,7 @@
 import { writable } from 'svelte/store';
 import { supabase } from '../lib/supabase';
 import { clearChat } from './chat_store';
+import { getApiBaseUrl } from '../lib/api_config';
 
 export const user = writable(null);
 export const session = writable(null);
@@ -23,7 +24,7 @@ export const login = async (email, password) => {
 };
 
 export const register = async (email, password, metadata = {}) => {
-    const response = await fetch("http://localhost:8000/api/v1/auth/register", {
+    const response = await fetch(`${getApiBaseUrl()}/api/v1/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

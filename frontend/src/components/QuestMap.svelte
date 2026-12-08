@@ -7,6 +7,7 @@
     import { user } from "../stores/auth_store";
     import { fade, fly } from "svelte/transition";
     import { createEventDispatcher, onMount } from "svelte";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     const dispatch = createEventDispatcher();
 
@@ -28,7 +29,7 @@
         if ($user) {
             try {
                 const res = await fetch(
-                    `http://localhost:8000/api/v1/srs/due/${$user.id}`,
+                    `${getApiBaseUrl()}/api/v1/srs/due/${$user.id}`,
                 );
                 const data = await res.json();
                 if (data.status === "success" && data.items) {
@@ -179,7 +180,7 @@
         showResetConfirm = false;
         try {
             const res = await fetch(
-                `http://localhost:8000/api/v1/placement/reset/${$user.id}`,
+                `${getApiBaseUrl()}/api/v1/placement/reset/${$user.id}`,
                 {
                     method: "POST",
                 },

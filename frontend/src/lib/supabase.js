@@ -1,12 +1,35 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient } from '@supabase/supabase-js';
 
 // Mengambil variabel dari .env (Vite context)
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
-// Validasi sederhana agar tidak error jika env belum terpasang
-if (!supabaseUrl || !supabaseAnonKey) {
-    console.error("⚠️ Supabase URL atau Anon Key hilang di file .env!")
+function createMockSupabase() {
+    return {
+        auth: {
+            async getSession() {
+                return { data: { session: null }, error: null };
+            },
+            onAuthStateChange() {
+                return { data: { subscription: { unsubscribe() {} } } };
+            },
+            async signInWithPassword() {
+                return {
+                    data: { user: null, session: null },
+                    error: new Error('Mode Preview Vercel aktif: gunakan "Masuk Demo Interaktif" untuk mencoba semua fitur.')
+                };
+            },
+            async signOut() {
+                return { error: null };
+            }
+        }
+    };
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+if (!supabaseUrl || !supabaseAnonKey) {
+    console.info('ℹ️ Supabase env tidak diset — menggunakan mock auth untuk Preview Mode.');
+}
+
+export const supabase = (supabaseUrl && supabaseAnonKey)
+    ? createClient(supabaseUrl, supabaseAnonKey)
+    : createMockSupabase();

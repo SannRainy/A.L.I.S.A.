@@ -4,6 +4,7 @@
     import { backOut } from "svelte/easing";
     import { user } from "../stores/auth_store";
     import { fetchFullProfile } from "../stores/profile_store";
+    import { getApiBaseUrl } from "../lib/api_config";
 
     export let onFinish; // Callback kembali ke QuestMap dan me-reload progress
     export let onQuit; // Callback keluar dari tes tanpa menyimpan hasil
@@ -21,7 +22,7 @@
     async function startTest() {
         view = "loading";
         try {
-            const res = await fetch("http://localhost:8000/api/v1/placement/questions");
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/placement/questions`);
             const data = await res.json();
             if (data.status === "success" && data.questions) {
                 questions = data.questions;
@@ -83,7 +84,7 @@
         submitting = true;
 
         try {
-            const res = await fetch("http://localhost:8000/api/v1/placement/submit", {
+            const res = await fetch(`${getApiBaseUrl()}/api/v1/placement/submit`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({

@@ -19,6 +19,7 @@
     import { backOut } from "svelte/easing";
     import { user } from "../stores/auth_store";
     import { profile } from "../stores/profile_store";
+    import { getWsUrl, isPreviewMode, speakJapaneseBrowser } from "../lib/api_config";
 
     export let isRecording;
     export let loading;
@@ -236,7 +237,12 @@
                 } catch (_) {}
             }
 
-            const ws = new WebSocket("ws://localhost:8000/api/v1/ws/chat");
+            const wsUrl = getWsUrl();
+            if (!wsUrl) {
+                reject(new Error("Preview mode: WebSocket disabled"));
+                return;
+            }
+            const ws = new WebSocket(wsUrl);
             ws.onopen = () => {
                 wsRef = ws;
                 resolve(ws);
@@ -364,6 +370,26 @@
         let assistantTranslation = { rom: "", id: "" };
 
         startThinkingAnimation();
+
+        if (isPreviewMode()) {
+            setTimeout(() => {
+                clearThinkingTimers();
+                const previewReply = {
+                    jp: "なるほど！とても上手な日本語ですね。もっと話しましょう！",
+                    rom: "Naruhodo! Totemo jouzu na nihongo desu ne. Motto hanashimashou!",
+                    id: "Oh begitu! Bahasa Jepangmu sudah bagus sekali lho. Ayo ngobrol lagi!",
+                    correction: ""
+                };
+                addAlisaTurn(previewReply);
+                speakJapaneseBrowser(previewReply.jp, {
+                    onStart: () => vrmController?.setSpeaking(true),
+                    onEnd: () => vrmController?.setSpeaking(false)
+                });
+                isAiTurn = false;
+                aiTypingText = "";
+            }, 900);
+            return;
+        }
 
         let ws;
         try {
