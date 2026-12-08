@@ -168,12 +168,12 @@ export async function POST({ params, request }) {
 
                 sendEvent({ type: 'metadata', ...aiResp.metadata });
 
-                for (const sentence of aiResp.sentences) {
-                    await new Promise(r => setTimeout(r, 220));
-                    sendEvent({ type: 'sentence', content: sentence + '\n\n', audio: null });
+                for (let i = 0; i < aiResp.sentences.length; i++) {
+                    if (i > 0) await new Promise(r => setTimeout(r, 150));
+                    sendEvent({ type: 'sentence', content: aiResp.sentences[i] + '\n\n', audio: null });
                 }
 
-                await new Promise(r => setTimeout(r, 150));
+                await new Promise(r => setTimeout(r, 100));
                 sendEvent({ type: 'done', accuracy: aiResp.accuracy });
                 controller.close();
             }

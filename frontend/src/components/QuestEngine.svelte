@@ -88,8 +88,8 @@
         // Determine left or right side randomly
         const isLeft = Math.random() < 0.5;
 
-        // Random Y coordinate: 20% to 70%
-        const randomY = Math.random() * 70 + 10;
+        // Random Y coordinate: 25% to 70% (prevent top/bottom clipping)
+        const randomY = Math.random() * 45 + 25;
 
         // Tilt rotation: lean into the screen!
         // Left side leans clockwise (+12 to +18 deg)
@@ -121,6 +121,29 @@
     let sessionStats = {};
 
     onMount(() => {
+        // Preload sticker images & audio so they appear instantly without network delay
+        const stickerImgs = [
+            "/img/stickers/Yatta Benar.png",
+            "/img/stickers/Ganbare.png",
+            "/img/stickers/Masih Salah Nih.png",
+            "/img/stickers/Dikit Lagi Nih.png",
+        ];
+        const stickerAudios = [
+            "/audio/stickers/Yatta Benar.wav",
+            "/audio/stickers/Ganbare.wav",
+            "/audio/stickers/Masih Salah Nih.wav",
+            "/audio/stickers/Dikit Lagi Nih.wav",
+        ];
+        stickerImgs.forEach((src) => {
+            const img = new Image();
+            img.src = src;
+        });
+        stickerAudios.forEach((src) => {
+            const audio = new Audio();
+            audio.preload = "auto";
+            audio.src = src;
+        });
+
         questionQueue = JSON.parse(JSON.stringify(levelData.questions));
         loadQuestion();
     });
@@ -859,10 +882,10 @@
         filter: drop-shadow(0 12px 25px rgba(0, 0, 0, 0.45));
     }
     .alisa-sticker-overlay.left {
-        left: -225px; /* Peek exactly half of the sticker */
+        left: -135px; /* Peek cleanly from left edge */
     }
     .alisa-sticker-overlay.right {
-        right: -235px; /* Peek exactly half of the sticker */
+        right: -135px; /* Peek cleanly from right edge */
     }
     .alisa-sticker-img {
         width: 100%;

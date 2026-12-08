@@ -146,7 +146,7 @@
         }
 
         const textToType = item.text;
-        const defaultSpeed = item.audioUrl ? 60 : 30;
+        const defaultSpeed = item.audioUrl ? 60 : 20;
 
         // Reset state typewriter untuk chunk ini
         _typing = { text: textToType, index: 0 };
@@ -223,7 +223,7 @@
                     onEnd: () => vrmController?.setSpeaking(false),
                 });
             }
-            setTimeout(playNextAudio, defaultSpeed * textToType.length + 500);
+            setTimeout(playNextAudio, defaultSpeed * textToType.length + 250);
         }
     }
 
@@ -1168,8 +1168,10 @@
                             if (ev.type === "metadata") {
                                 currentMetadata = ev;
                             } else if (ev.type === "sentence") {
-                                if (loading && (ev.content || "").trim())
-                                    loading = false;
+                                if ((ev.content || "").trim()) {
+                                    if (loading) loading = false;
+                                    if (!isStreaming) isStreaming = true;
+                                }
                                 let cleanContent = (ev.content || "").replace(
                                     /Wiki\s*Link:\s*\[.*?\]/gi,
                                     "",
