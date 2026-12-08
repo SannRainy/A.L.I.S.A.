@@ -78,6 +78,8 @@ node_modules/
 
 # SvelteKit & Vite Build Outputs / Cache
 frontend/.svelte-kit/
+frontend/.vercel/
+.vercel/
 frontend/dist/
 frontend/build/
 frontend/vite.config.js.timestamp-*.mjs
