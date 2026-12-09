@@ -34,7 +34,16 @@ class VoiceService:
         self.whisper_model = None
         self.temp_dir = Path(os.getcwd()) / "backend" / "temp"
         self.temp_dir.mkdir(parents=True, exist_ok=True)
-        self.tts_url = "http://127.0.0.1:5050/voice"
+
+        from core.config import settings
+        self.modal_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+        self.modal_api_key = (settings.MODAL_API_KEY or "").strip()
+        if (settings.MODAL_TTS_URL or "").strip():
+            self.tts_url = settings.MODAL_TTS_URL.strip()
+        elif self.modal_url:
+            self.tts_url = f"{self.modal_url}/v1/tts"
+        else:
+            self.tts_url = "http://127.0.0.1:5050/voice"
 
         self._cleanup_stale_files()
 
@@ -84,7 +93,48 @@ class VoiceService:
         return self.whisper_model
 
     async def transcribe_audio(self, file_path: str, mode: str = None) -> str:
-        """Mengubah audio dari user menjadi teks (STT) menggunakan Kotoba-Whisper."""
+        """Mengubah audio dari user menjadi teks (STT) menggunakan Modal GPU atau Kotoba-Whisper lokal."""
+        if self.modal_url:
+            headers = {}
+            if self.modal_api_key:
+                headers["Authorization"] = f"Bearer {self.modal_api_key}"
+            max_retries = 3
+            retryable_status = {502, 503, 504}
+            for attempt in range(1, max_retries + 1):
+                try:
+                    async with httpx.AsyncClient(timeout=120.0) as client:
+                        with open(file_path, "rb") as f:
+                            files = {"audio": (os.path.basename(file_path), f, "audio/webm")}
+                            resp = await client.post(
+                                f"{self.modal_url}/v1/stt",
+                                files=files,
+                                data={"language": "ja"},
+                                headers=headers,
+                            )
+                    if resp.status_code == 200:
+                        text = (resp.json().get("text") or "").strip()
+                        logger.info(f"[Modal STT] Input dikenali (mode={mode}): {text}")
+                        return text
+                    if resp.status_code in retryable_status and attempt < max_retries:
+                        delay = 2.0 ** attempt
+                        logger.warning(f"[Modal STT] Status {resp.status_code} (cold start?), retry {attempt}/{max_retries} dalam {delay}s...")
+                        await asyncio.sleep(delay)
+                        continue
+                    logger.error(f"[Modal STT] Gagal transcribe ({resp.status_code}): {resp.text}")
+                    return ""
+                except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+                    if attempt < max_retries:
+                        delay = 2.0 ** attempt
+                        logger.warning(f"[Modal STT] {type(e).__name__}, retry {attempt}/{max_retries} dalam {delay}s...")
+                        await asyncio.sleep(delay)
+                        continue
+                    logger.error(f"[Modal STT] Gagal terhubung ke Modal setelah {max_retries}x percobaan: {e}")
+                    return ""
+                except Exception as e:
+                    logger.error(f"[Modal STT] Error koneksi ke Modal: {e}")
+                    return ""
+            return ""
+
         try:
             # Gunakan asyncio.to_thread karena model load bersifat blocking
             model = await asyncio.to_thread(self._load_whisper)
@@ -214,8 +264,15 @@ class VoiceService:
             try:
                 # Timeout diperbesar ke 120s karena GPU inference bisa lambat di percobaan pertama
                 # khususnya saat model baru saja di-load ke VRAM.
+                headers = {}
+                if self.modal_api_key:
+                    headers["Authorization"] = f"Bearer {self.modal_api_key}"
+                is_modal_tts = "/v1/tts" in self.tts_url
                 async with httpx.AsyncClient(timeout=_TTS_TIMEOUT_SECONDS) as client:
-                    response = await client.post(self.tts_url, params=params)
+                    if is_modal_tts:
+                        response = await client.post(self.tts_url, json=params, headers=headers)
+                    else:
+                        response = await client.post(self.tts_url, params=params)
 
                 if response.status_code == 200:
                     unique_id = uuid.uuid4().hex[:8]

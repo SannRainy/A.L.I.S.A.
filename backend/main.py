@@ -20,11 +20,17 @@ async def lifespan(app: FastAPI):
     # STARTUP
     logger.info("🚀 Memulai TVJP API Server...")
 
-    # Cek & Preload LLM (Llama.cpp) jika default provider bukan cloud
+    # Cek & Preload LLM (Llama.cpp) hanya jika provider = local (bukan modal / hf_cloud)
     try:
-        from services.llm_agent import get_active_model_path, get_llama_model_async
+        from services.llm_agent import get_active_model_path, get_llama_model_async, Llama
         active_path = await get_active_model_path()
-        if not active_path.startswith("hf_cloud:"):
+        if active_path.startswith("modal:"):
+            logger.info(f"☁️ AI Provider: Modal GPU ({active_path}). Melewati preloading model lokal.")
+        elif active_path.startswith("hf_cloud:"):
+            logger.info("☁️ AI Provider: HuggingFace Cloud. Melewati preloading model lokal.")
+        elif Llama is None:
+            logger.info("ℹ️ llama_cpp tidak terinstal (Render/lightweight mode). Melewati preloading model lokal.")
+        else:
             logger.info("Mengecek dan Preload Llama.cpp (Local LLM)...")
             model_path = settings.UNSLOTH_MODEL_PATH
             if os.path.exists(model_path):
@@ -32,8 +38,6 @@ async def lifespan(app: FastAPI):
                 await get_llama_model_async()
             else:
                 logger.warning(f"⚠️ Model file TIDAK ditemukan di '{model_path}'. Cek UNSLOTH_MODEL_PATH di .env!")
-        else:
-            logger.info("Default provider adalah Cloud (HF). Melewati preloading Local LLM.")
     except Exception as e:
         logger.error(f"❌ Gagal mengecek konfigurasi LLM: {e}")
 

@@ -1,0 +1,54 @@
+# =============================================================
+# MODAL GPU INFERENCE DEPENDENCIES (A.L.I.S.A.)
+# Target: Linux x86_64 + CUDA 12.1 + Python 3.11
+# =============================================================
+--extra-index-url https://download.pytorch.org/whl/cu121
+--extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu121
+
+# --- Core PyTorch & Numerical ---
+torch==2.3.1+cu121
+torchvision==0.18.1+cu121
+torchaudio==2.3.1+cu121
+numpy>=1.24.0,<2.0.0
+
+# --- LLM Engine (Qwen / GGUF via llama.cpp CUDA) ---
+llama-cpp-python==0.2.90
+transformers==4.46.3
+tokenizers==0.20.3
+accelerate>=0.30.0,<1.2.0
+safetensors>=0.4.3
+huggingface-hub>=0.25.0
+
+# --- STT (Kotoba-Whisper) ---
+faster-whisper>=1.0.3,<1.2.0
+imageio-ffmpeg>=0.5.1
+
+# --- Semantic Keyword Extraction (KeyBERT + MiniLM) ---
+keybert>=0.8.5
+sentence-transformers>=3.0.0,<4.0.0
+
+# --- Style-Bert-VITS2 (Japanese TTS) ---
+cmudict
+cn2an
+g2p_en
+jieba
+librosa>=0.10.2
+loguru
+nltk<=3.8.1
+num2words
+numba
+onnx
+onnxruntime-gpu
+pyopenjtalk-dict
+pypinyin
+pyworld-prebuilt
+scipy>=1.11.0
+soundfile>=0.12.1
+
+# --- Modal Web Endpoint ---
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+python-multipart
+pydantic>=2.7
+GPUtil
+psutil

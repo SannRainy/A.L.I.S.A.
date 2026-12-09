@@ -10,9 +10,13 @@ import logging
 import re
 import base64
 from functools import lru_cache
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Any
+import httpx
 
-from llama_cpp import Llama
+try:
+    from llama_cpp import Llama
+except ImportError:
+    Llama = None  # type: ignore
 
 from core.config import settings
 from services.voice_service import VoiceService
@@ -23,26 +27,134 @@ from services.romaji_utils import generate_romaji_hybrid
 logger = logging.getLogger(__name__)
 
 # Local (Llama.cpp) state
-_llama_model: Llama | None = None
+_llama_model: Any = None
 _active_model_path: str = settings.UNSLOTH_MODEL_PATH
 _model_lock = asyncio.Lock()
 _init_lock = asyncio.Lock()
 
-# Cloud (HuggingFace) state — provider: "local" | "hf_cloud"
-_active_provider: str = "local"
+# Cloud / Remote state — provider: "local" | "hf_cloud" | "modal"
+def _resolve_initial_provider() -> str:
+    cfg = (settings.AI_PROVIDER or "auto").strip().lower()
+    if cfg in ("modal", "hf_cloud", "local"):
+        return cfg
+    if (settings.MODAL_API_URL or "").strip():
+        return "modal"
+    if Llama is None and (settings.HF_TOKEN or "").strip():
+        return "hf_cloud"
+    return "local"
+
+_active_provider: str = _resolve_initial_provider()
 _hf_token: str = settings.HF_TOKEN
 _hf_model_repo: str = settings.HF_MODEL_REPO
 
 HF_CLOUD_MODEL_ID = "hf_cloud:" + settings.HF_MODEL_REPO  # sentinel ID utk UI
 
+_MODAL_MAX_RETRIES = 3
+_MODAL_BACKOFF_BASE = 2.0
+_RETRYABLE_STATUS = {502, 503, 504}
+
+
+def _modal_headers() -> dict[str, str]:
+    headers: dict[str, str] = {}
+    if (settings.MODAL_API_KEY or "").strip():
+        headers["Authorization"] = f"Bearer {settings.MODAL_API_KEY.strip()}"
+    return headers
+
+
+async def _call_modal_chat(messages: list[dict], max_tokens: int = 150, temperature: float = 0.1) -> str:
+    base_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+    if not base_url:
+        raise RuntimeError("MODAL_API_URL belum dikonfigurasi.")
+    headers = _modal_headers()
+    payload = {
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "stream": False,
+    }
+    last_err: Exception | None = None
+    for attempt in range(1, _MODAL_MAX_RETRIES + 1):
+        try:
+            async with httpx.AsyncClient(timeout=180.0) as client:
+                resp = await client.post(f"{base_url}/v1/chat/completions", json=payload, headers=headers)
+            if resp.status_code in _RETRYABLE_STATUS and attempt < _MODAL_MAX_RETRIES:
+                delay = _MODAL_BACKOFF_BASE ** attempt
+                logger.warning(f"[Modal LLM] Status {resp.status_code} (cold start?), retry {attempt}/{_MODAL_MAX_RETRIES} dalam {delay}s...")
+                await asyncio.sleep(delay)
+                continue
+            resp.raise_for_status()
+            return resp.json().get("content", "")
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+            last_err = e
+            if attempt < _MODAL_MAX_RETRIES:
+                delay = _MODAL_BACKOFF_BASE ** attempt
+                logger.warning(f"[Modal LLM] {type(e).__name__}, retry {attempt}/{_MODAL_MAX_RETRIES} dalam {delay}s...")
+                await asyncio.sleep(delay)
+                continue
+            raise
+    raise last_err or RuntimeError("Modal LLM request failed")
+
+
+async def _stream_modal_chat(messages: list[dict], max_tokens: int = 2048, temperature: float = 0.4) -> AsyncGenerator[str, None]:
+    base_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+    if not base_url:
+        raise RuntimeError("MODAL_API_URL belum dikonfigurasi.")
+    headers = _modal_headers()
+    payload = {
+        "messages": messages,
+        "max_tokens": max_tokens,
+        "temperature": temperature,
+        "top_p": 0.85,
+        "top_k": 30,
+        "repeat_penalty": 1.3,
+        "stream": True,
+    }
+    for attempt in range(1, _MODAL_MAX_RETRIES + 1):
+        yielded_any = False
+        try:
+            async with httpx.AsyncClient(timeout=180.0) as client:
+                async with client.stream("POST", f"{base_url}/v1/chat/completions", json=payload, headers=headers) as resp:
+                    if resp.status_code in _RETRYABLE_STATUS and attempt < _MODAL_MAX_RETRIES:
+                        delay = _MODAL_BACKOFF_BASE ** attempt
+                        logger.warning(f"[Modal Stream] Status {resp.status_code} (cold start?), retry {attempt}/{_MODAL_MAX_RETRIES} dalam {delay}s...")
+                        await asyncio.sleep(delay)
+                        continue
+                    resp.raise_for_status()
+                    async for line in resp.aiter_lines():
+                        if not line or not line.startswith("data: "):
+                            continue
+                        data_str = line[6:].strip()
+                        if data_str == "[DONE]":
+                            return
+                        try:
+                            chunk = json.loads(data_str)
+                            content = chunk.get("content", "")
+                            if content:
+                                yielded_any = True
+                                yield content
+                        except json.JSONDecodeError:
+                            continue
+                    return
+        except (httpx.ConnectError, httpx.ConnectTimeout, httpx.ReadTimeout, httpx.RemoteProtocolError) as e:
+            if not yielded_any and attempt < _MODAL_MAX_RETRIES:
+                delay = _MODAL_BACKOFF_BASE ** attempt
+                logger.warning(f"[Modal Stream] {type(e).__name__}, retry {attempt}/{_MODAL_MAX_RETRIES} dalam {delay}s...")
+                await asyncio.sleep(delay)
+                continue
+            raise
+
 async def get_active_model_path() -> str:
     global _active_model_path, _active_provider, _hf_model_repo
+    if _active_provider == "modal":
+        return "modal:" + (settings.MODAL_API_URL or "unconfigured")
     if _active_provider == "hf_cloud":
         return "hf_cloud:" + _hf_model_repo
     return _active_model_path
 
-async def get_llama_model_async() -> Llama:
+async def get_llama_model_async():
     global _llama_model, _active_model_path
+    if Llama is None:
+        raise RuntimeError("llama_cpp tidak terinstal di environment ini (gunakan MODAL_API_URL atau hf_cloud).")
     if _llama_model is None:
         async with _init_lock:
             if _llama_model is None:
@@ -377,6 +489,55 @@ def _get_kw_model():
         return KeyBERT(model=SentenceTransformer("paraphrase-MiniLM-L3-v2", device="cpu"))
     except Exception:
         return None
+
+async def _extract_keywords_modal(latin_text: str, top_n: int = 5) -> list[str]:
+    base_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+    if not base_url or not latin_text:
+        return []
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post(
+                f"{base_url}/v1/keywords",
+                json={"text": latin_text, "top_n": top_n},
+                headers=_modal_headers(),
+            )
+        if resp.status_code == 200:
+            kws = resp.json().get("keywords", [])
+            if isinstance(kws, list):
+                return [str(k) for k in kws if k]
+    except Exception as e:
+        logger.debug(f"[Modal Keywords] Fallback ke regex lokal: {e}")
+    return []
+
+
+async def _tokenize_async(text: str) -> list[str]:
+    if _active_provider == "modal":
+        jp_tokens = []
+        for m in _JP_RE.finditer(text):
+            tok = _JP_PUNCT_RE.sub("", m.group()).strip()
+            if tok:
+                jp_tokens.append(tok)
+                for k in re.findall(r'[\u4e00-\u9fff]', tok):
+                    if k not in jp_tokens:
+                        jp_tokens.append(k)
+        latin_text = _JP_RE.sub(" ", text).strip()
+        latin_tokens = await _extract_keywords_modal(latin_text) if latin_text else []
+        if not latin_tokens and latin_text:
+            seen: set = set()
+            for m in _WORD_RE.finditer(latin_text):
+                w = m.group().strip()
+                if len(w) >= 2 and not w.isdigit() and w not in seen:
+                    seen.add(w)
+                    latin_tokens.append(w)
+        seen2: set = set()
+        result = []
+        for t in latin_tokens + jp_tokens:
+            if t not in seen2:
+                seen2.add(t)
+                result.append(t)
+        return result
+    return await asyncio.to_thread(_tokenize, text)
+
 
 def _tokenize(text: str) -> list[str]:
     jp_tokens = []
@@ -817,7 +978,13 @@ class LLMAgent:
             )
 
         try:
-            if _active_provider == "hf_cloud":
+            if _active_provider == "modal":
+                content = await _call_modal_chat(
+                    [{"role": "user", "content": prompt}],
+                    max_tokens=150,
+                    temperature=0.1,
+                )
+            elif _active_provider == "hf_cloud":
                 from huggingface_hub import InferenceClient
                 client = InferenceClient(model=_hf_model_repo, token=_hf_token)
                 messages = [{"role": "user", "content": prompt}]
@@ -961,7 +1128,10 @@ class LLMAgent:
             return None
 
     async def _stream_tokens(self, messages: list[dict], max_tokens: int = 2048, mode: str = "discovery") -> AsyncGenerator[str, None]:
-        if _active_provider == "hf_cloud":
+        if _active_provider == "modal":
+            async for token in _stream_modal_chat(messages, max_tokens=max_tokens, temperature=0.4):
+                yield token
+        elif _active_provider == "hf_cloud":
             async for token in _stream_hf_cloud(messages, max_tokens=max_tokens, mode=mode):
                 yield token
         else:
@@ -1115,7 +1285,7 @@ class LLMAgent:
         grammar_data: list = []
         kanji_data: list = []
         try:
-            tokens = await asyncio.to_thread(_tokenize, query)
+            tokens = await _tokenize_async(query)
             ctx = await self.graph.get_full_context(tokens, student_id)
             
             student_progress = await asyncio.to_thread(self.graph.get_student_progress, student_id)
@@ -1310,7 +1480,7 @@ class LLMAgent:
         # Post-retrieval RAG: enrich data berdasarkan konten respons LLM
         if self.graph and full_content:
             try:
-                resp_tokens = await asyncio.to_thread(_tokenize, full_content)
+                resp_tokens = await _tokenize_async(full_content)
                 if resp_tokens:
                     post_ctx = await self.graph.get_full_context(resp_tokens, student_id)
                     for g in post_ctx.get("grammar", []):
@@ -1356,7 +1526,7 @@ class LLMAgent:
         if mode == "speaking":
             if self.graph:
                 try:
-                    tokens = await asyncio.to_thread(_tokenize, query)
+                    tokens = await _tokenize_async(query)
                     ctx = await self.graph.get_full_context(tokens, student_id)
                     grammar_data = ctx.get("grammar", [])
                     vocab_data   = ctx.get("vocab", [])
@@ -1555,7 +1725,7 @@ class LLMAgent:
                 # Post-retrieval RAG: enrich data berdasarkan konten respons LLM
                 if self.graph and full_content:
                     try:
-                        resp_tokens = await asyncio.to_thread(_tokenize, full_content)
+                        resp_tokens = await _tokenize_async(full_content)
                         if resp_tokens:
                             post_ctx = await self.graph.get_full_context(resp_tokens, student_id)
                             for g in post_ctx.get("grammar", []):
@@ -1600,16 +1770,23 @@ class LLMAgent:
             "HANYA cetak JSON, tanpa teks lain."
         )
         try:
-            model = await get_llama_model_async()
-            async with _model_lock:
-                resp  = await asyncio.to_thread(
-                    model.create_chat_completion,
-                    messages    = [{"role": "user", "content": prompt}],
-                    max_tokens  = 1024,
-                    temperature = 0.3,
-                    stop        = ["<|im_end|>", "<|eot_id|>"],
+            if _active_provider == "modal":
+                content = await _call_modal_chat(
+                    [{"role": "user", "content": prompt}],
+                    max_tokens=1024,
+                    temperature=0.3,
                 )
-            content = resp["choices"][0]["message"]["content"]
+            else:
+                model = await get_llama_model_async()
+                async with _model_lock:
+                    resp  = await asyncio.to_thread(
+                        model.create_chat_completion,
+                        messages    = [{"role": "user", "content": prompt}],
+                        max_tokens  = 1024,
+                        temperature = 0.3,
+                        stop        = ["<|im_end|>", "<|eot_id|>"],
+                    )
+                content = resp["choices"][0]["message"]["content"]
             content = content.replace("```json", "").replace("```", "").strip()
             return json.loads(content)
         except Exception as e:
@@ -1701,6 +1878,14 @@ class LLMAgent:
         prompt = "\n".join(lines)
 
         try:
+            if _active_provider == "modal":
+                feedback = await _call_modal_chat(
+                    [{"role": "system", "content": _QUEST_FEEDBACK_PROMPT}, {"role": "user", "content": prompt}],
+                    max_tokens=120,
+                    temperature=0.5,
+                )
+                audio_filename = await self._tts(feedback)
+                return {"feedback": feedback, "audio_url": audio_filename}
             if _active_provider == "hf_cloud":
                 from huggingface_hub import InferenceClient
                 client = InferenceClient(model=_hf_model_repo, token=_hf_token)

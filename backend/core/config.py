@@ -22,6 +22,12 @@ class Settings(BaseSettings):
     HF_TOKEN: str = ""
     HF_MODEL_REPO: str = "Qwen/Qwen3-4B-Instruct-2507"
 
+    # Modal GPU Inference (Render -> Modal HTTP API)
+    AI_PROVIDER: str = "auto"  # "auto" | "modal" | "local" | "hf_cloud"
+    MODAL_API_URL: str = ""    # e.g. https://<workspace>--alisa-gpu-inference-alisagpuservice-web.modal.run
+    MODAL_TTS_URL: str = ""    # optional override; defaults to <MODAL_API_URL>/v1/tts
+    MODAL_API_KEY: str = ""    # optional Bearer token matching Modal Secret
+
     # Whisper STT — path ke model lokal.
     # Download sekali dengan: python backend/utils/download_whisper.py
     WHISPER_MODEL_PATH: str = "models/kotoba-whisper-v1.0-faster"

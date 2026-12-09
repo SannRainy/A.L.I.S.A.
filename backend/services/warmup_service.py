@@ -200,11 +200,15 @@ async def _warmup_llm_cloud() -> None:
 async def _warmup_llm() -> None:
     """Pilih warmup LLM berdasarkan provider yang aktif."""
     try:
-        from services.llm_agent import _active_provider
-        if _active_provider == "hf_cloud":
+        from services.llm_agent import _active_provider, Llama
+        if _active_provider == "modal":
+            logger.info("☁️ [Warmup] LLM diarahkan ke Modal GPU (on-demand scale-to-zero).")
+        elif _active_provider == "hf_cloud":
             await _warmup_llm_cloud()
-        else:
+        elif Llama is not None:
             await _warmup_llm_local()
+        else:
+            logger.info("ℹ️ [Warmup] LLM lokal dilewati (llama_cpp tidak terinstal).")
     except Exception as e:
         logger.warning(f"⚠️ [Warmup] LLM provider check gagal: {e}")
 
@@ -245,10 +249,18 @@ async def run_warmup(graph=None) -> None:
     tasks = []
     if graph is not None:
         tasks.append(_warmup_neo4j(graph))
+
+    from core.config import settings
+    from services.llm_agent import _active_provider
+    is_remote_ai = _active_provider in ("modal", "hf_cloud") or bool((settings.MODAL_API_URL or "").strip())
+
     tasks.append(_warmup_llm())
-    tasks.append(_warmup_tts())
-    tasks.append(_warmup_whisper())
-    tasks.append(_generate_static_wavs())
+    if not is_remote_ai:
+        tasks.append(_warmup_tts())
+        tasks.append(_warmup_whisper())
+        tasks.append(_generate_static_wavs())
+    else:
+        logger.info("☁️ [Warmup] Mode remote AI (Modal/Cloud) aktif — skip local TTS/Whisper/Static WAV warmup.")
 
     # Jalankan semua paralel — exception per task sudah di-handle di dalam masing-masing
     await asyncio.gather(*tasks, return_exceptions=True)
