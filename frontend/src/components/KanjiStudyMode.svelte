@@ -112,12 +112,14 @@
     ])];
 
     function loadMasteredSets() {
+        if (typeof window === 'undefined') return [];
         try {
             return JSON.parse(localStorage.getItem('tvjp_kanji_mastered') || '[]');
         } catch { return []; }
     }
 
     function saveMasteredSets(arr) {
+        if (typeof window === 'undefined') return;
         localStorage.setItem('tvjp_kanji_mastered', JSON.stringify(arr));
     }
 

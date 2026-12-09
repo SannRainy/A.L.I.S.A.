@@ -17,6 +17,7 @@
 
     // Gabungkan masteredKanjiIds dari Neo4j + kanji yang ada di set yang sudah mastered di localStorage
     $: localMasteredSets = (() => {
+        if (typeof window === 'undefined') return [];
         try { return JSON.parse(localStorage.getItem('tvjp_kanji_mastered') || '[]'); }
         catch { return []; }
     })();
