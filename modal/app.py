@@ -1,4 +1,4 @@
-"""
+﻿"""
 A.L.I.S.A. Modal GPU Service
 ============================
 Menjalankan seluruh workload AI & GPU secara on-demand (scale-to-zero):
@@ -34,7 +34,7 @@ image = (
 )
 
 # Secret wajib di Modal: `alisa-secrets` berisi MODAL_API_KEY (dan opsional HF_TOKEN)
-alisa_secret = modal.Secret.from_name("alisa-secrets", required=False)
+alisa_secret = modal.Secret.from_name("alisa-secrets")
 
 
 def _verify_auth(authorization: Optional[str]):
@@ -123,22 +123,33 @@ class AlisaGPUService:
                 bert_models.load_tokenizer(Languages.JP)
 
                 holder = TTSModelHolder(sbv2_dir, device, torch_device_to_onnx_providers(device))
-                for model_name, model_paths in holder.model_files_dict.items():
-                    tts_model = TTSModel(
-                        model_path=model_paths[0],
-                        config_path=holder.root_dir / model_name / "config.json",
-                        style_vec_path=holder.root_dir / model_name / "style_vectors.npy",
-                        device=holder.device,
+
+                model_name = "Alisa_Voice"
+                model_paths = holder.model_files_dict.get(model_name)
+
+                if not model_paths:
+                    raise FileNotFoundError(
+                        f"Model {model_name} tidak ditemukan di {sbv2_dir}"
                     )
-                    if model_name == "Alisa_Voice" or len(self.sbv2_models) == 0:
-                        tts_model.load()
-                    self.sbv2_models.append(tts_model)
-                print(f"[Modal] Style-Bert-VITS2 loaded {len(self.sbv2_models)} model(s) on {device}.")
+
+                model_dir = holder.root_dir / model_name
+
+                tts_model = TTSModel(
+                    model_path=model_paths[0],
+                    config_path=model_dir / "config.json",
+                    style_vec_path=model_dir / "style_vectors.npy",
+                    device=holder.device,
+                )
+
+                tts_model.load()
+                self.sbv2_models = [tts_model]
+
+                print(f"[Modal] Style-Bert-VITS2 loaded: {model_name} on {device}.")
             except Exception as e:
                 self.sbv2_models = []
                 print(f"[Modal] Style-Bert-VITS2 load failed (LLM/STT tetap aktif): {e}")
         else:
-            print(f"[Modal] SBV2 directory tidak ditemukan di {sbv2_dir} — /v1/tts nonaktif.")
+            print(f"[Modal] SBV2 directory tidak ditemukan di {sbv2_dir} â€” /v1/tts nonaktif.")
 
     @modal.asgi_app()
     def web(self):
@@ -245,7 +256,7 @@ class AlisaGPUService:
                     tmp_path,
                     language=language,
                     beam_size=5,
-                    initial_prompt="日本語の会話です。ひらがな、カタカナ、漢字。",
+                    initial_prompt="æ—¥æœ¬èªžã®ä¼šè©±ã§ã™ã€‚ã²ã‚‰ãŒãªã€ã‚«ã‚¿ã‚«ãƒŠã€æ¼¢å­—ã€‚",
                     vad_filter=True,
                     vad_parameters=dict(min_silence_duration_ms=500),
                 )
@@ -301,3 +312,4 @@ class AlisaGPUService:
             return Response(content=buf.getvalue(), media_type="audio/wav")
 
         return api
+

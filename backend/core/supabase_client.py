@@ -42,7 +42,11 @@ class MockSupabaseClient:
 
 def get_supabase_client() -> Client | MockSupabaseClient:
     url = settings.SUPABASE_URL.strip()
-    key = settings.SUPABASE_KEY.strip()
+    key = (
+        settings.SUPABASE_SECRET_KEY
+        or settings.SUPABASE_KEY
+        or settings.SUPABASE_PUBLISHABLE_KEY
+    ).strip()
     
     logger.debug(f"Supabase URL: '{url[:40]}...'")
 

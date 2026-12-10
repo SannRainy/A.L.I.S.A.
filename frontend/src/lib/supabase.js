@@ -1,8 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 
-// Mengambil variabel dari .env (Vite context)
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Mengambil variabel dari .env (Vite / SvelteKit context)
+// Mendukung format baru Supabase (PUBLISHABLE_KEY) maupun format lama (ANON_KEY)
+const supabaseUrl =
+    import.meta.env.VITE_SUPABASE_URL ||
+    import.meta.env.PUBLIC_SUPABASE_URL;
+const supabaseAnonKey =
+    import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
+    import.meta.env.VITE_SUPABASE_ANON_KEY ||
+    import.meta.env.PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    import.meta.env.PUBLIC_SUPABASE_ANON_KEY;
 
 function createMockSupabase() {
     return {

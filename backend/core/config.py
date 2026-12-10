@@ -32,10 +32,12 @@ class Settings(BaseSettings):
     # Download sekali dengan: python backend/utils/download_whisper.py
     WHISPER_MODEL_PATH: str = "models/kotoba-whisper-v1.0-faster"
 
-    # Supabase
+    # Supabase (mendukung format baru SUPABASE_SECRET_KEY / PUBLISHABLE_KEY maupun SUPABASE_KEY)
     SUPABASE_URL: str = ""
     SUPABASE_KEY: str = ""
+    SUPABASE_SECRET_KEY: str = ""
     SUPABASE_PUBLISHABLE_KEY: str = ""
+    SUPABASE_JWKS_URL: str = ""
 
     model_config = SettingsConfigDict(
         case_sensitive=True,
