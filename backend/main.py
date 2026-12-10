@@ -65,7 +65,8 @@ async def lifespan(app: FastAPI):
         except Exception as dns_err:
             logger.error(f"❌ DNS error untuk {settings.SUPABASE_URL}: {dns_err}")
 
-    if not settings.SUPABASE_URL or not settings.SUPABASE_KEY:
+    has_sb_key = bool((settings.SUPABASE_SECRET_KEY or settings.SUPABASE_KEY or settings.SUPABASE_PUBLISHABLE_KEY).strip())
+    if not settings.SUPABASE_URL or not has_sb_key:
         logger.warning("⚠️ Kredensial Supabase belum lengkap. Auth & Quest berjalan dalam mode Mock.")
 
     # Pre-warm Neo4j & LLM di background agar server langsung siap

@@ -628,7 +628,11 @@ async def register_user(request: RegisterRequest):
     """
     try:
         supabase_url = settings.SUPABASE_URL.strip()
-        supabase_key = settings.SUPABASE_KEY.strip()
+        supabase_key = (
+            settings.SUPABASE_SECRET_KEY
+            or settings.SUPABASE_PUBLISHABLE_KEY
+            or settings.SUPABASE_KEY
+        ).strip()
 
         if not supabase_url or not supabase_key:
             raise Exception("Kredensial Supabase belum dikonfigurasi di server.")
