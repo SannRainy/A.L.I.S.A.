@@ -36,13 +36,28 @@ class VoiceService:
         self.temp_dir.mkdir(parents=True, exist_ok=True)
 
         from core.config import settings
-        self.modal_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
-        self.modal_api_key = (settings.MODAL_API_KEY or "").strip()
-        if (settings.MODAL_TTS_URL or "").strip():
-            self.tts_url = settings.MODAL_TTS_URL.strip()
-        elif self.modal_url:
-            self.tts_url = f"{self.modal_url}/v1/tts"
+
+        # Local-Online AI Architecture: AI_PROVIDER=local_online (atau auto + LOCAL_AI_URL)
+        # mengarahkan STT/TTS ke Local AI Server via Cloudflare Tunnel — tanpa cloud fallback.
+        _provider = (settings.AI_PROVIDER or "auto").strip().lower()
+        self.use_local_online = _provider == "local_online" or (
+            _provider == "auto" and bool((settings.LOCAL_AI_URL or "").strip())
+        )
+
+        if self.use_local_online:
+            self.remote_url = (settings.LOCAL_AI_URL or "").strip().rstrip("/")
+            self.remote_api_key = (settings.LOCAL_AI_API_KEY or "").strip()
+            self.tts_url = f"{self.remote_url}/v1/tts" if self.remote_url else ""
+        elif (settings.MODAL_API_URL or "").strip():
+            self.remote_url = settings.MODAL_API_URL.strip().rstrip("/")
+            self.remote_api_key = (settings.MODAL_API_KEY or "").strip()
+            if (settings.MODAL_TTS_URL or "").strip():
+                self.tts_url = settings.MODAL_TTS_URL.strip()
+            else:
+                self.tts_url = f"{self.remote_url}/v1/tts"
         else:
+            self.remote_url = ""
+            self.remote_api_key = ""
             self.tts_url = "http://127.0.0.1:5050/voice"
 
         self._cleanup_stale_files()
@@ -93,11 +108,11 @@ class VoiceService:
         return self.whisper_model
 
     async def transcribe_audio(self, file_path: str, mode: str = None) -> str:
-        """Mengubah audio dari user menjadi teks (STT) menggunakan Modal GPU atau Kotoba-Whisper lokal."""
-        if self.modal_url:
+        """Mengubah audio dari user menjadi teks (STT) menggunakan Local AI Server (via tunnel) atau Modal GPU."""
+        if self.remote_url:
             headers = {}
-            if self.modal_api_key:
-                headers["Authorization"] = f"Bearer {self.modal_api_key}"
+            if self.remote_api_key:
+                headers["Authorization"] = f"Bearer {self.remote_api_key}"
             max_retries = 3
             retryable_status = {502, 503, 504}
             for attempt in range(1, max_retries + 1):
@@ -106,7 +121,7 @@ class VoiceService:
                         with open(file_path, "rb") as f:
                             files = {"audio": (os.path.basename(file_path), f, "audio/webm")}
                             resp = await client.post(
-                                f"{self.modal_url}/v1/stt",
+                                f"{self.remote_url}/v1/stt",
                                 files=files,
                                 data={"language": "ja"},
                                 headers=headers,
@@ -265,8 +280,8 @@ class VoiceService:
                 # Timeout diperbesar ke 120s karena GPU inference bisa lambat di percobaan pertama
                 # khususnya saat model baru saja di-load ke VRAM.
                 headers = {}
-                if self.modal_api_key:
-                    headers["Authorization"] = f"Bearer {self.modal_api_key}"
+                if self.remote_api_key:
+                    headers["Authorization"] = f"Bearer {self.remote_api_key}"
                 is_modal_tts = "/v1/tts" in self.tts_url
                 async with httpx.AsyncClient(timeout=_TTS_TIMEOUT_SECONDS) as client:
                     if is_modal_tts:

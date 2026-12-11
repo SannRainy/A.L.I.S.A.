@@ -28,6 +28,11 @@ class Settings(BaseSettings):
     MODAL_TTS_URL: str = ""    # optional override; defaults to <MODAL_API_URL>/v1/tts
     MODAL_API_KEY: str = ""    # optional Bearer token matching Modal Secret
 
+    # Local-Online AI Server (Windows lokal via Cloudflare Tunnel)
+    # Render backend mengirim seluruh inference (Qwen/SBV2/Whisper) ke server ini.
+    LOCAL_AI_URL: str = ""      # e.g. https://alisa-local.trycloudflare.com
+    LOCAL_AI_API_KEY: str = ""  # Bearer token yang sama dengan LOCAL_AI_API_KEY di local_server
+
     # Whisper STT — path ke model lokal.
     # Download sekali dengan: python backend/utils/download_whisper.py
     WHISPER_MODEL_PATH: str = "models/kotoba-whisper-v1.0-faster"

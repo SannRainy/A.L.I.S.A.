@@ -33,6 +33,7 @@
     import QuestMode from "../components/QuestMode.svelte";
     import VoiceMode from "../components/VoiceMode.svelte";
     import ReadingMode from "../components/ReadingMode.svelte";
+    import AiStatusBar from "../components/AiStatusBar.svelte";
 
     let mainTab = "study"; // 'study' | 'profile' | 'achievement'
     if (browser) {
@@ -1884,6 +1885,7 @@
                     </div>
                 </div>
                 <div class="flex items-center gap-2">
+                    <AiStatusBar />
                     {#if $profile && $profile.role === "admin"}
                         <a
                             href="/admin"

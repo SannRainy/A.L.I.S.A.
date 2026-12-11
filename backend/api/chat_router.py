@@ -128,6 +128,11 @@ async def transcribe_audio(audio: UploadFile = File(...), mode: str = Form(None)
         with open(temp_input_path, "wb") as buffer:
             shutil.copyfileobj(audio.file, buffer)
         
+        # Local-Online AI: STT juga bergantung pada Local AI Server — tanpa fallback.
+        from services import ai_status
+        if ai_status.is_local_online_mode() and not await ai_status.is_ai_available():
+            raise HTTPException(status_code=503, detail="Layanan AI lokal sedang tidak tersedia (Local AI Server offline).")
+
         logger.info(f"Transcribing audio... (mode={mode})")
         user_text = await voice_service.transcribe_audio(str(temp_input_path), mode=mode)
         if not user_text:

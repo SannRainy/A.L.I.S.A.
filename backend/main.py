@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api import chat_router
 from api import admin_router
 from api import feature_router
+from api import ai_status_router
 from core.config import settings
 
 logging.basicConfig(level=logging.INFO)
@@ -26,6 +27,8 @@ async def lifespan(app: FastAPI):
         active_path = await get_active_model_path()
         if active_path.startswith("modal:"):
             logger.info(f"☁️ AI Provider: Modal GPU ({active_path}). Melewati preloading model lokal.")
+        elif active_path.startswith("local_online:"):
+            logger.info(f"🏠 AI Provider: Local-Online AI Server ({active_path}). Inference dialihkan ke Windows lokal via tunnel.")
         elif active_path.startswith("hf_cloud:"):
             logger.info("☁️ AI Provider: HuggingFace Cloud. Melewati preloading model lokal.")
         elif Llama is None:
@@ -97,6 +100,7 @@ app.add_middleware(
 app.include_router(chat_router.router, prefix="/api/v1")
 app.include_router(admin_router.router, prefix="/api/v1")
 app.include_router(feature_router.router, prefix="/api/v1")
+app.include_router(ai_status_router.router, prefix="/api/v1")
 
 
 @app.get("/")

@@ -1,0 +1,25 @@
+# =============================================================
+# A.L.I.S.A. LOCAL AI SERVER — Windows Dependencies
+# CPU/GPU lokal. Untuk GPU NVIDIA install llama-cpp-python
+# build CUDA (lihat catatan di README.md).
+# =============================================================
+
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+httpx>=0.27.0
+pydantic>=2.7
+python-multipart
+
+# --- LLM Engine (Qwen / GGUF via llama.cpp) ---
+# CPU-only (default aman):
+llama-cpp-python>=0.2.90
+# Untuk CUDA, reinstall dengan build yang sesuai, contoh:
+#   pip install llama-cpp-python --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cu121
+
+# --- STT (Kotoba-Whisper) ---
+faster-whisper>=1.0.3,<1.2.0
+imageio-ffmpeg>=0.5.1
+
+# --- Keywords (opsional — fallback regex jika tidak ada) ---
+keybert>=0.8.5
+sentence-transformers>=3.0.0,<4.0.0

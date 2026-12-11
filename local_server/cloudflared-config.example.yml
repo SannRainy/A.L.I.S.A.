@@ -1,0 +1,23 @@
+# ============================================================
+# Cloudflare Named Tunnel — A.L.I.S.A. Local AI Server
+# ============================================================
+# Setup sekali (butuh akun Cloudflare + domain di Cloudflare):
+#
+#   1. cloudflared tunnel login
+#   2. cloudflared tunnel create alisa-local
+#      -> catat Tunnel ID (UUID) dan lokasi file credentials.json
+#   3. Salin file ini ke:  %USERPROFILE%\.cloudflared\config.yml
+#   4. Ganti <TUNNEL_ID> dan <DOMAIN> di bawah
+#   5. cloudflared tunnel route dns alisa-local alisa-ai.<DOMAIN>
+#   6. cloudflared tunnel run alisa-local
+#      (opsional, biar auto-start: cloudflared service install)
+# ============================================================
+
+tunnel: <TUNNEL_ID>
+credentials-file: C:\Users\satya\.cloudflared\<TUNNEL_ID>.json
+
+ingress:
+  - hostname: alisa-ai.<DOMAIN>
+    service: http://localhost:8100
+  # Semua request lain ditolak
+  - service: http_status:404

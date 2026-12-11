@@ -32,11 +32,13 @@ _active_model_path: str = settings.UNSLOTH_MODEL_PATH
 _model_lock = asyncio.Lock()
 _init_lock = asyncio.Lock()
 
-# Cloud / Remote state — provider: "local" | "hf_cloud" | "modal"
+# Cloud / Remote state — provider: "local" | "hf_cloud" | "modal" | "local_online"
 def _resolve_initial_provider() -> str:
     cfg = (settings.AI_PROVIDER or "auto").strip().lower()
-    if cfg in ("modal", "hf_cloud", "local"):
+    if cfg in ("modal", "hf_cloud", "local", "local_online"):
         return cfg
+    if (settings.LOCAL_AI_URL or "").strip():
+        return "local_online"
     if (settings.MODAL_API_URL or "").strip():
         return "modal"
     if Llama is None and (settings.HF_TOKEN or "").strip():
@@ -54,17 +56,35 @@ _MODAL_BACKOFF_BASE = 2.0
 _RETRYABLE_STATUS = {502, 503, 504}
 
 
+def _remote_base_url() -> str:
+    """Base URL remote AI endpoint sesuai provider aktif (Modal atau Local-Online via Cloudflare Tunnel)."""
+    if _active_provider == "local_online":
+        return (settings.LOCAL_AI_URL or "").strip().rstrip("/")
+    return (settings.MODAL_API_URL or "").strip().rstrip("/")
+
+
+def _remote_api_key() -> str:
+    if _active_provider == "local_online":
+        return (settings.LOCAL_AI_API_KEY or "").strip()
+    return (settings.MODAL_API_KEY or "").strip()
+
+
 def _modal_headers() -> dict[str, str]:
     headers: dict[str, str] = {}
-    if (settings.MODAL_API_KEY or "").strip():
-        headers["Authorization"] = f"Bearer {settings.MODAL_API_KEY.strip()}"
+    key = _remote_api_key()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
     return headers
 
 
+def _is_remote_provider() -> bool:
+    return _active_provider in ("modal", "local_online")
+
+
 async def _call_modal_chat(messages: list[dict], max_tokens: int = 150, temperature: float = 0.1) -> str:
-    base_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+    base_url = _remote_base_url()
     if not base_url:
-        raise RuntimeError("MODAL_API_URL belum dikonfigurasi.")
+        raise RuntimeError("Endpoint AI remote belum dikonfigurasi (LOCAL_AI_URL / MODAL_API_URL).")
     headers = _modal_headers()
     payload = {
         "messages": messages,
@@ -96,9 +116,9 @@ async def _call_modal_chat(messages: list[dict], max_tokens: int = 150, temperat
 
 
 async def _stream_modal_chat(messages: list[dict], max_tokens: int = 2048, temperature: float = 0.4) -> AsyncGenerator[str, None]:
-    base_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+    base_url = _remote_base_url()
     if not base_url:
-        raise RuntimeError("MODAL_API_URL belum dikonfigurasi.")
+        raise RuntimeError("Endpoint AI remote belum dikonfigurasi (LOCAL_AI_URL / MODAL_API_URL).")
     headers = _modal_headers()
     payload = {
         "messages": messages,
@@ -147,6 +167,8 @@ async def get_active_model_path() -> str:
     global _active_model_path, _active_provider, _hf_model_repo
     if _active_provider == "modal":
         return "modal:" + (settings.MODAL_API_URL or "unconfigured")
+    if _active_provider == "local_online":
+        return "local_online:" + (settings.LOCAL_AI_URL or "unconfigured")
     if _active_provider == "hf_cloud":
         return "hf_cloud:" + _hf_model_repo
     return _active_model_path
@@ -491,7 +513,7 @@ def _get_kw_model():
         return None
 
 async def _extract_keywords_modal(latin_text: str, top_n: int = 5) -> list[str]:
-    base_url = (settings.MODAL_API_URL or "").strip().rstrip("/")
+    base_url = _remote_base_url()
     if not base_url or not latin_text:
         return []
     try:
@@ -511,7 +533,7 @@ async def _extract_keywords_modal(latin_text: str, top_n: int = 5) -> list[str]:
 
 
 async def _tokenize_async(text: str) -> list[str]:
-    if _active_provider == "modal":
+    if _is_remote_provider():
         jp_tokens = []
         for m in _JP_RE.finditer(text):
             tok = _JP_PUNCT_RE.sub("", m.group()).strip()
@@ -978,7 +1000,7 @@ class LLMAgent:
             )
 
         try:
-            if _active_provider == "modal":
+            if _is_remote_provider():
                 content = await _call_modal_chat(
                     [{"role": "user", "content": prompt}],
                     max_tokens=150,
@@ -1128,7 +1150,7 @@ class LLMAgent:
             return None
 
     async def _stream_tokens(self, messages: list[dict], max_tokens: int = 2048, mode: str = "discovery") -> AsyncGenerator[str, None]:
-        if _active_provider == "modal":
+        if _is_remote_provider():
             async for token in _stream_modal_chat(messages, max_tokens=max_tokens, temperature=0.4):
                 yield token
         elif _active_provider == "hf_cloud":
@@ -1408,6 +1430,19 @@ class LLMAgent:
         if student_id != "default_user":
             asyncio.create_task(SupabaseService.save_chat_log(student_id, "user", query, mode))
 
+        # Local-Online AI: tolak request jika Local AI Server tidak tersedia.
+        # Tidak ada cloud fallback / provider switching.
+        if _active_provider == "local_online":
+            from services.ai_status import is_ai_available
+            if not await is_ai_available():
+                logger.warning("[AI Status] Local AI Server unavailable — request ditolak.")
+                yield f"data: {json.dumps({'type': 'status', 'content': 'Layanan AI sedang tidak tersedia. Pastikan Local AI Server (Windows) online.'})}\n\n"
+                yield f"data: {json.dumps({'type': 'metadata', 'vocab': [], 'grammar': [], 'suggestions': []})}\n\n"
+                yield f"data: {json.dumps({'type': 'sentence', 'content': 'Maaf, layanan AI sedang offline. Periksa status Local AI Server lalu coba lagi ya.', 'audio': None})}\n\n"
+                accuracy = {"pct": -1, "label": "⚠️ AI Offline", "verified": 0, "total": 0, "category": "unavailable", "facts_detail": []}
+                yield f"data: {json.dumps({'type': 'done', 'accuracy': accuracy})}\n\n"
+                return
+
         if mode in ("discovery", "speaking") and _is_quiz_request(query):
             _static_wav = _get_static_audio("quiz_redirect")
             yield f"data: {json.dumps({'type': 'status', 'content': 'Mengarahkan ke Mode Quest...'})}\n\n"
@@ -1514,6 +1549,16 @@ class LLMAgent:
             asyncio.create_task(
                 SupabaseService.save_chat_log(student_id, "user", query, mode)
             )
+
+        # Local-Online AI: tolak request jika Local AI Server tidak tersedia.
+        if _active_provider == "local_online":
+            from services.ai_status import is_ai_available
+            if not await is_ai_available():
+                logger.warning("[AI Status] Local AI Server unavailable — WS request ditolak.")
+                yield {"type": "status", "content": "Layanan AI sedang tidak tersedia. Pastikan Local AI Server (Windows) online."}
+                yield {"type": "sentence", "content": "Maaf, layanan AI sedang offline. Periksa status Local AI Server lalu coba lagi ya.", "audio_b64": None}
+                yield {"type": "done"}
+                return
 
         if mode in ("discovery", "speaking") and _is_quiz_request(query):
             _static_b64 = _get_static_audio_b64("quiz_redirect")
@@ -1770,7 +1815,7 @@ class LLMAgent:
             "HANYA cetak JSON, tanpa teks lain."
         )
         try:
-            if _active_provider == "modal":
+            if _is_remote_provider():
                 content = await _call_modal_chat(
                     [{"role": "user", "content": prompt}],
                     max_tokens=1024,
@@ -1878,7 +1923,7 @@ class LLMAgent:
         prompt = "\n".join(lines)
 
         try:
-            if _active_provider == "modal":
+            if _is_remote_provider():
                 feedback = await _call_modal_chat(
                     [{"role": "system", "content": _QUEST_FEEDBACK_PROMPT}, {"role": "user", "content": prompt}],
                     max_tokens=120,
