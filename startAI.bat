@@ -31,6 +31,38 @@ echo ============================================================
 echo.
 
 REM ------------------------------------------------------------
+REM Load LOCAL_AI_API_KEY & ALISA_BACKEND_URL dari local_server\.env
+REM (nilai TIDAK pernah ditampilkan ke terminal/log)
+REM ------------------------------------------------------------
+set "LOCAL_ENV_FILE=%LOCAL_DIR%\.env"
+if exist "%LOCAL_ENV_FILE%" (
+    set "LOCAL_AI_API_KEY="
+    set "ALISA_BACKEND_URL="
+    for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%LOCAL_ENV_FILE%") do (
+        set "_ek=%%a"
+        set "_ev=%%b"
+        if /i "!_ek!"=="LOCAL_AI_API_KEY" set "LOCAL_AI_API_KEY=!_ev!"
+        if /i "!_ek!"=="ALISA_BACKEND_URL" set "ALISA_BACKEND_URL=!_ev!"
+    )
+    echo [i] Env dimuat dari local_server\.env
+) else (
+    echo [!] local_server\.env tidak ditemukan — gunakan env shell jika ada.
+)
+if defined LOCAL_AI_API_KEY (
+    echo [OK] LOCAL_AI_API_KEY tersedia — Bearer auth aktif.
+) else (
+    echo [!] PERINGATAN: LOCAL_AI_API_KEY belum diisi.
+    echo     ^> Endpoint Local AI Server tidak terproteksi.
+    echo       Isi LOCAL_AI_API_KEY di local_server\.env ^(samakan dengan Render^),
+    echo       lalu jalankan ulang startAI.bat
+)
+if not defined ALISA_BACKEND_URL (
+    echo [i] ALISA_BACKEND_URL kosong — heartbeat ke Render dinonaktifkan.
+)
+set "AUTH_HEADER=Authorization: Bearer %LOCAL_AI_API_KEY%"
+echo.
+
+REM ------------------------------------------------------------
 REM [1/3] STYLE-BERT-VITS2 TTS SERVER  (127.0.0.1:5050)
 REM ------------------------------------------------------------
 echo [1/3] Style-Bert-VITS2 TTS Server (port %SBV2_PORT%)...
@@ -78,39 +110,10 @@ REM ------------------------------------------------------------
 REM [2/3] LOCAL AI SERVER  (Qwen + Whisper + KeyBERT, port 8100)
 REM ------------------------------------------------------------
 echo [2/3] Local AI Server — Qwen / Whisper / KeyBERT (port %LOCAL_PORT%)...
-
-REM Load LOCAL_AI_API_KEY & ALISA_BACKEND_URL dari local_server\.env
-REM (nilai TIDAK pernah ditampilkan ke terminal/log)
-set "LOCAL_ENV_FILE=%LOCAL_DIR%\.env"
-if exist "%LOCAL_ENV_FILE%" (
-    set "LOCAL_AI_API_KEY="
-    set "ALISA_BACKEND_URL="
-    for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%LOCAL_ENV_FILE%") do (
-        set "_ek=%%a"
-        set "_ev=%%b"
-        if /i "!_ek!"=="LOCAL_AI_API_KEY" set "LOCAL_AI_API_KEY=!_ev!"
-        if /i "!_ek!"=="ALISA_BACKEND_URL" set "ALISA_BACKEND_URL=!_ev!"
-    )
-    echo     [i] Env dimuat dari local_server\.env
-) else (
-    echo     [!] local_server\.env tidak ditemukan — gunakan env shell jika ada.
-)
-if defined LOCAL_AI_API_KEY (
-    echo     [OK] LOCAL_AI_API_KEY tersedia — Bearer auth aktif.
-) else (
-    echo     [!] PERINGATAN: LOCAL_AI_API_KEY belum diisi.
-    echo         ^> Endpoint Local AI Server tidak terproteksi.
-    echo           Isi LOCAL_AI_API_KEY di local_server\.env ^(samakan dengan Render^),
-    echo           lalu jalankan ulang startAI.bat
-)
-if not defined ALISA_BACKEND_URL (
-    echo     [i] ALISA_BACKEND_URL kosong — heartbeat ke Render dinonaktifkan.
-)
-
 call :check_port %LOCAL_PORT% LOCAL_INUSE
 if "%LOCAL_INUSE%"=="1" (
     echo     [~] Port %LOCAL_PORT% sudah dipakai — cek health endpoint...
-    curl -s -o NUL -w "%%{http_code}" http://127.0.0.1:%LOCAL_PORT%/health > "%TEMP%\local_code.txt"
+    curl -s -o NUL -w "%%{http_code}" -H "%AUTH_HEADER%" http://127.0.0.1:%LOCAL_PORT%/health > "%TEMP%\local_code.txt"
     set /p LOCAL_CODE=<"%TEMP%\local_code.txt"
     if "!LOCAL_CODE!"=="200" (
         echo     [OK] Local AI Server sudah berjalan dan sehat — skip start.
@@ -131,7 +134,7 @@ start "ALISA-LocalAI :%LOCAL_PORT%" /D "%LOCAL_DIR%" cmd /k "set KMP_DUPLICATE_L
 echo     [*] Menunggu model termuat (Qwen + Whisper + KeyBERT, bisa beberapa menit)...
 set /a LOCAL_TRIES=0
 :wait_local
-curl -s -o NUL -w "%%{http_code}" http://127.0.0.1:%LOCAL_PORT%/health > "%TEMP%\local_code.txt" 2>NUL
+curl -s -o NUL -w "%%{http_code}" -H "%AUTH_HEADER%" http://127.0.0.1:%LOCAL_PORT%/health > "%TEMP%\local_code.txt" 2>NUL
 set /p LOCAL_CODE=<"%TEMP%\local_code.txt"
 if "!LOCAL_CODE!"=="200" goto :local_ready
 set /a LOCAL_TRIES+=1
@@ -144,7 +147,7 @@ timeout /t 5 /nobreak > NUL
 goto :wait_local
 :local_ready
 echo     [*] Verifikasi model via /health...
-curl -s http://127.0.0.1:%LOCAL_PORT%/health > "%TEMP%\local_health.json"
+curl -s -H "%AUTH_HEADER%" http://127.0.0.1:%LOCAL_PORT%/health > "%TEMP%\local_health.json"
 type "%TEMP%\local_health.json"
 echo.
 echo     [OK] Local AI Server siap di http://127.0.0.1:%LOCAL_PORT%
@@ -171,7 +174,7 @@ if not errorlevel 1 (
 echo     [*] Menunggu tunnel & domain publik siap...
 set /a TUN_TRIES=0
 :wait_tunnel
-curl -s -o NUL -w "%%{http_code}" %PUBLIC_HEALTH% > "%TEMP%\tunnel_code.txt" 2>NUL
+curl -s -o NUL -w "%%{http_code}" -H "%AUTH_HEADER%" %PUBLIC_HEALTH% > "%TEMP%\tunnel_code.txt" 2>NUL
 set /p TUN_CODE=<"%TEMP%\tunnel_code.txt"
 if "!TUN_CODE!"=="200" goto :tunnel_ready
 set /a TUN_TRIES+=1
@@ -187,7 +190,7 @@ goto :wait_tunnel
 echo     [OK] Tunnel aktif — %PUBLIC_HEALTH% merespons 200
 echo.
 echo     [*] Respons /health publik:
-curl -s %PUBLIC_HEALTH%
+curl -s -H "%AUTH_HEADER%" %PUBLIC_HEALTH%
 echo.
 :tunnel_done
 echo.
@@ -208,7 +211,7 @@ call :check_port %SBV2_PORT% SBV2_INUSE
 if "%SBV2_INUSE%"=="1" (echo   [OK] SBV2 TTS        : PORT %SBV2_PORT% LISTENING) else (echo   [--] SBV2 TTS        : TIDAK AKTIF)
 call :check_port %LOCAL_PORT% LOCAL_INUSE
 if "%LOCAL_INUSE%"=="1" (echo   [OK] Local AI Server : PORT %LOCAL_PORT% LISTENING) else (echo   [--] Local AI Server : TIDAK AKTIF)
-curl -s -o NUL -w "%%{http_code}" %PUBLIC_HEALTH% > "%TEMP%\tunnel_code.txt" 2>NUL
+curl -s -o NUL -w "%%{http_code}" -H "%AUTH_HEADER%" %PUBLIC_HEALTH% > "%TEMP%\tunnel_code.txt" 2>NUL
 set /p TUN_CODE=<"%TEMP%\tunnel_code.txt"
 if "!TUN_CODE!"=="200" (echo   [OK] Public Tunnel   : ONLINE) else (echo   [X] Public Tunnel   : OFFLINE ^(!TUN_CODE!^))
 
